@@ -1,0 +1,19 @@
+[versions]
+kotlin = "2.5.0"
+swt = "3.136.0"
+jna = "5.19.1"
+shadow = "9.6.1"
+serialization = "1.13.0"
+r8 = "9.5.33"
+
+[libraries]
+eclipse-swt-win-x64 = { group = "org.eclipse.platform", name = "org.eclipse.swt.win32.win32.x86_64", version.ref = "swt" }
+jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
+jna-platform = { group = "net.java.dev.jna", name = "jna-platform", version.ref = "jna" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
+r8 = { group = "com.android.tools", name = "r8", version.ref = "r8" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
