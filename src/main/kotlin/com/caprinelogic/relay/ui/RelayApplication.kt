@@ -136,8 +136,8 @@ class RelayApplication {
             verticalSpacing = 6
         }
 
-        xCombo = createHostPicker("X / Twitter post URLs")
-        instagramCombo = createHostPicker("Instagram post URLs")
+        xCombo = createHostPicker("X / Twitter")
+        instagramCombo = createHostPicker("Instagram")
 
         val optionsGroup = Group(shell, SWT.NONE).apply {
             text = "Options"
