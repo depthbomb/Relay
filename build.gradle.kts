@@ -18,6 +18,9 @@ dependencies {
     implementation(libs.eclipse.swt.win.x64) {
         isTransitive = false // The platform jar contains both the SWT classes and their native libraries.
     }
+    implementation(libs.eclipse.jface) {
+        exclude(group = "org.eclipse.platform", module = "org.eclipse.swt")
+    }
     implementation(libs.jna)
     implementation(libs.jna.platform)
     implementation(libs.kotlinx.serialization.json)

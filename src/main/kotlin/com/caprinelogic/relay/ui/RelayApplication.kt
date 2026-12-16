@@ -3,15 +3,14 @@ package com.caprinelogic.relay.ui
 import com.caprinelogic.relay.APP_NAME
 import com.caprinelogic.relay.extensions.*
 import com.caprinelogic.relay.lib.*
+import org.eclipse.core.runtime.*
+import org.eclipse.jface.dialogs.ErrorDialog
 import org.eclipse.swt.SWT
 import org.eclipse.swt.graphics.*
 import org.eclipse.swt.layout.GridData
 import org.eclipse.swt.layout.GridLayout
 import org.eclipse.swt.widgets.*
 import kotlin.math.max
-
-private val Throwable.displayMessage: String
-    get() = message ?: javaClass.simpleName
 
 class RelayApplication {
     private val defaultXRewriteHosts = listOf(
@@ -24,6 +23,8 @@ class RelayApplication {
         "vxinstagram.com",
         "gginstagram.com",
     )
+
+    private var loadErrors: List<Pair<String, Throwable>> = mutableListOf()
 
     private var xRewriteHosts: List<String> = defaultXRewriteHosts
     private var instagramRewriteHosts: List<String> = defaultInstagramRewriteHosts
@@ -43,8 +44,8 @@ class RelayApplication {
     private var trayListenerItem: MenuItem? = null
     private var trayIdleIcon: Image? = null
     private var trayListeningIcon: Image? = null
-    private var hasTray: Boolean = false
-    private var loadError: String? = null
+    private var hasTray = false
+    private var isErrorDialogOpen = false
 
     private var listener: WindowsClipboardListener? = null
     private var savedStartupEnabled = false
@@ -82,18 +83,17 @@ class RelayApplication {
             shell.setCenterLocation(display)
 
             if (savedSettings.autoStartListener) {
-                startListener()
+                startListener()?.let { loadErrors += "Could not start the listener." to it }
             }
 
-            loadError?.let { error ->
-                val startFailed = savedSettings.autoStartListener && listener == null
-                setStatus(if (startFailed) "$error\n${statusLabel.text}" else error)
-            }
-
-            if (hasTray && savedSettings.startMinimized) {
+            if (hasTray && savedSettings.startMinimized && loadErrors.isEmpty()) {
                 minimizeToTray()
             } else {
                 shell.open()
+            }
+
+            if (loadErrors.isNotEmpty()) {
+                showErrors(loadErrors)
             }
 
             while (!shell.isDisposed) {
@@ -245,22 +245,22 @@ class RelayApplication {
     }
 
     private fun loadSelections() {
-        var customHostsError: String? = null
-        var settingsError: String? = null
+        var settingsLoaded = true
         val customHosts = try {
             CustomHostsStore.load()
         } catch (error: Exception) {
-            AppLogger.error("Could not load custom hosts", error)
-            customHostsError = "Could not load custom hosts: ${error.displayMessage}"
+            AppLogger.error(CUSTOM_HOSTS_LOAD_ERROR_MESSAGE, error)
+            loadErrors += CUSTOM_HOSTS_LOAD_ERROR_MESSAGE to error
             null
         }
 
         try {
             savedSettings = SettingsStore.load()
         } catch (error: Exception) {
-            AppLogger.error("Could not load settings", error)
+            AppLogger.error(SETTINGS_LOAD_ERROR_MESSAGE, error)
+            loadErrors += SETTINGS_LOAD_ERROR_MESSAGE to error
             savedSettings = Settings()
-            settingsError = "Could not load settings: ${error.displayMessage}"
+            settingsLoaded = false
         }
 
         val fallbackX = customHosts?.x ?: fixedHost(savedSettings.xHost)
@@ -277,17 +277,19 @@ class RelayApplication {
         autoStartCheck.selection = savedSettings.autoStartListener
         startMinimizedCheck.selection = savedSettings.startMinimized
 
-        if (customHosts != null && settingsError == null) {
+        if (customHosts != null && settingsLoaded) {
             // Align runtime state with UI if a previously saved custom host was removed from custom-hosts.json.
             savedSettings = currentFormSettings()
         }
 
         savedStartupEnabled = runCatching { WindowsStartup.isEnabled() }
-            .onFailure { AppLogger.error("Could not read Windows startup setting", it) }
+            .onFailure {
+                AppLogger.error(WINDOWS_STARTUP_READ_ERROR_MESSAGE, it)
+                loadErrors += WINDOWS_STARTUP_READ_ERROR_MESSAGE to Exception(it)
+            }
             .getOrDefault(false)
-        windowsStartupCheck.selection = savedStartupEnabled
 
-        loadError = settingsError ?: customHostsError
+        windowsStartupCheck.selection = savedStartupEnabled
     }
 
     private fun fixedHost(host: String?): List<String> = listOfNotNull(
@@ -345,17 +347,25 @@ class RelayApplication {
         try {
             SettingsStore.save(nextSettings)
             savedSettings = nextSettings
-
-            if (windowsStartupCheck.enabled && windowsStartupCheck.selection != savedStartupEnabled) {
-                WindowsStartup.setEnabled(windowsStartupCheck.selection)
-                savedStartupEnabled = windowsStartupCheck.selection
-            }
-
-            setStatus("Settings saved")
         } catch (error: Exception) {
             AppLogger.error("Could not save settings", error)
-            setStatus("Could not save settings: ${error.displayMessage}")
+            showErrors(listOf("Could not save settings." to error))
+            return
         }
+
+        if (windowsStartupCheck.enabled && windowsStartupCheck.selection != savedStartupEnabled) {
+            try {
+                WindowsStartup.setEnabled(windowsStartupCheck.selection)
+                savedStartupEnabled = windowsStartupCheck.selection
+            } catch (error: Exception) {
+                AppLogger.error("Could not change Windows startup setting", error)
+                refreshStatus()
+                showErrors(listOf("Settings were saved, but Windows startup could not be changed." to error))
+                return
+            }
+        }
+
+        setStatus("Settings saved")
     }
 
     private fun createTray(): Boolean {
@@ -399,16 +409,16 @@ class RelayApplication {
 
     private fun toggleListener() {
         if (listener == null) {
-            startListener()
+            startListener()?.let { showErrors(listOf("Could not start the listener." to it)) }
         } else {
             stopListener()
             refreshStatus()
         }
     }
 
-    private fun startListener() {
+    private fun startListener(): Exception? {
         if (listener != null) {
-            return
+            return null
         }
 
         try {
@@ -418,7 +428,7 @@ class RelayApplication {
                     if (!display.isDisposed) {
                         display.asyncExec {
                             if (!shell.isDisposed) {
-                                setStatus("Clipboard error: ${error.displayMessage}")
+                                showErrors(listOf("Clipboard error." to error))
                             }
                         }
                     }
@@ -454,10 +464,13 @@ class RelayApplication {
             refreshStatus()
         } catch (error: Exception) {
             AppLogger.error("Could not start listener", error)
-            setStatus("Could not start listener: ${error.displayMessage}")
+            updateTrayState()
+            return error
         }
 
         updateTrayState()
+
+        return null
     }
 
     private fun stopListener() {
@@ -519,6 +532,33 @@ class RelayApplication {
         shell.forceActive()
     }
 
+    private fun showErrors(errors: List<Pair<String, Throwable>>) {
+        // Repeated clipboard errors shouldn't stack dialogs; they're still logged.
+        if (isErrorDialogOpen || shell.isDisposed) {
+            return
+        }
+
+        val children = errors.map { [summary, error] ->
+            val trace = error.stackTraceToString().replace("\t", "    ")
+            Status(IStatus.ERROR, APP_NAME, "$summary\n$trace", error)
+        }
+        val status = MultiStatus(
+            APP_NAME,
+            IStatus.ERROR,
+            children.toTypedArray<IStatus>(),
+            errors.joinToString("\n") { it.first },
+            null,
+        )
+
+        showWindow()
+        isErrorDialogOpen = true
+        try {
+            ErrorDialog.openError(shell, "$APP_NAME error", null, status)
+        } finally {
+            isErrorDialogOpen = false
+        }
+    }
+
     private fun resource(path: String) = requireNotNull(javaClass.getResourceAsStream(path)) {
         "Missing app resource: $path"
     }
@@ -530,6 +570,9 @@ class RelayApplication {
         const val SAVE_LABEL = "Save"
         const val START_LISTENER_LABEL = "Start listener"
         const val STOP_LISTENER_LABEL = "Stop listener"
+        const val CUSTOM_HOSTS_LOAD_ERROR_MESSAGE = "Could not load custom hosts. Please delete the file and restart Relay."
+        const val SETTINGS_LOAD_ERROR_MESSAGE = "Could not load settings. Please delete the settings file and restart Relay."
+        const val WINDOWS_STARTUP_READ_ERROR_MESSAGE = "Could not read Windows startup setting. Reinstall Relay if the problem persists."
         const val TRAY_IDLE_ICON_PATH = "/icons/tray-idle.ico"
         const val TRAY_LISTENING_ICON_PATH = "/icons/tray-listening.ico"
         val ICON_SIZES = listOf(16, 20, 24, 32, 40, 48, 64, 128, 256)
