@@ -4,7 +4,7 @@
 #include "scripts/InnoWOF.iss"
 
 #define MyAppName "Relay"
-#define MyAppVersion "0.2.0.0"
+#define MyAppVersion "0.2.1.0"
 #define MyAppPublisher "Caprine Logic"
 #define MyAppExeName "Relay.exe"
 #define DoubleAmp(Value) StringChange(Value, "&", "&&")
@@ -19,7 +19,7 @@ CloseApplications=yes
 RestartApplications=no
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppVerName={cm:NameAndVersion,{#EscapeConstArgument(MyAppName)},{#EscapeConstArgument(MyAppVersion)}}
+AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppPublisher}\{#MyAppName}
 DisableDirPage=yes

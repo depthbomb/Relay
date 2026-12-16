@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.caprinelogic"
-version = "0.2.0"
+version = "0.2.1"
 
 //#region Dependencies
 repositories {
@@ -73,11 +73,8 @@ tasks.register<JavaExec>("run") {
 //#region JAR tasks
 tasks.shadowJar {
     manifest.attributes("Main-Class" to entryPoint, "Enable-Native-Access" to "ALL-UNNAMED")
-    sourceSetsClassesDirs.setFrom(sourceSets.main.get().output.classesDirs.filter { it.isDirectory })
 
-    filesMatching("META-INF/*.kotlin_module") {
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    }
+    exclude("META-INF/*.kotlin_module")
 
     // Signatures and metadata
     exclude("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
@@ -122,7 +119,6 @@ val r8Jar = tasks.register<JavaExec>("r8Jar") {
     doFirst {
         mappingFile.get().asFile.parentFile.mkdirs()
         args(
-            "--release",
             "--classfile",
             "--output", outputJar.get().asFile.absolutePath,
             "--pg-conf", rulesFile.asFile.absolutePath,
@@ -201,6 +197,8 @@ val packageImage = tasks.register<CleanExec>("jpackage") {
         "--name", appName,
         "--app-version", version,
         "--vendor", "Caprine Logic",
+        "--copyright", "Copyright (c) 2026 Caprine Logic",
+        "--description", "Rewrites X/Twitter and Instagram URLs to Discord-friendly embed links from the system tray.",
         "--icon", icon.asFile,
         "--input", input.get(),
         "--main-jar", jarName,
