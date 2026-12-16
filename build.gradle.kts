@@ -7,6 +7,7 @@ plugins {
 group = "com.caprinelogic"
 version = "0.2.0"
 
+//#region Dependencies
 repositories {
     google() // Required to resolve com.android.tools:r8
     mavenCentral()
@@ -27,7 +28,9 @@ dependencies {
 
     r8(libs.r8)
 }
+//#endregion
 
+//#region Configuration
 kotlin {
     jvmToolchain {
         languageVersion.set(JavaLanguageVersion.of(25))
@@ -35,45 +38,77 @@ kotlin {
     }
 }
 
+val appName = project.name
+val jarName = "app.jar"
 val entryPoint = "com.caprinelogic.relay.MainKt"
 val nativeAccess = "--enable-native-access=ALL-UNNAMED"
-val appJava = javaToolchains.launcherFor(java.toolchain)
-val jarName = "app"
+val runtimeModules = listOf("java.base", "java.logging")
 
-//#region Tasks
+val jdk = javaToolchains.launcherFor(java.toolchain).map { it.metadata }
+val runtimeDir = layout.buildDirectory.dir("jpackage/runtime")
+val distributionsDir = layout.buildDirectory.dir("distributions")
+val imageDir = distributionsDir.map { it.dir(appName) }
+
+abstract class CleanExec : Exec() {
+    @get:Inject
+    abstract val fileSystem: FileSystemOperations
+}
+//#endregion
+
+//#region Development tasks
 tasks.processResources {
-    // App icon .ico files are only needed at packaging time (relay.ico for jpackage/setup.iss); runtime uses PNGs and tray-*.ico.
+    // relay*.ico files are only needed for packaging; runtime uses PNGs and tray-*.ico.
     exclude("icons/relay*.ico")
 }
 
+tasks.register<JavaExec>("run") {
+    group = "application"
+    description = "Runs the application locally with native access enabled."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set(entryPoint)
+    jvmArgs(nativeAccess)
+}
+//#endregion
+
+//#region JAR tasks
 tasks.shadowJar {
     manifest.attributes("Main-Class" to entryPoint, "Enable-Native-Access" to "ALL-UNNAMED")
-
-    exclude("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
-    // R8 fails on duplicate multi-release classes when merged by Shadow
-    exclude("META-INF/versions/**")
-    // The Win32 UI uses SWT directly. Only its optional AWT bridge needs java.desktop.
-    exclude("org/eclipse/swt/awt/**", "swt-awt-win32-*.dll")
-    // Native DLLs are staged directly alongside the app image via prepareJpackageInput.
-    exclude("*.dll")
-
     sourceSetsClassesDirs.setFrom(sourceSets.main.get().output.classesDirs.filter { it.isDirectory })
 
     filesMatching("META-INF/*.kotlin_module") {
         duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
+
+    // Signatures and metadata
+    exclude("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA")
+    exclude("OSGI-INF/**", "META-INF/maven/**")
+
+    // R8 fails on duplicate multi-release classes when merged by Shadow
+    exclude("META-INF/versions/**")
+
+    // The Win32 UI uses SWT directly. Only its optional AWT bridge needs java.desktop.
+    exclude("org/eclipse/swt/awt/**", "swt-awt-win32-*.dll")
+
+    // Root-level DLLs are staged by prepareJpackageInput
+    exclude("*.dll")
+
+    // JNA natives for platforms we don't ship
+    exclude(
+        listOf("aix", "darwin", "dragonflybsd", "freebsd", "linux", "openbsd", "sunos")
+            .map { "com/sun/jna/$it*/**" },
+    )
+    exclude("com/sun/jna/win32-x86/**", "com/sun/jna/win32-aarch64/**")
 }
 
 val r8Jar = tasks.register<JavaExec>("r8Jar") {
     group = "build"
     description = "Shrinks, optimizes, and obfuscates the shadowed JAR using R8."
-    dependsOn(tasks.shadowJar)
 
     val inputJar = tasks.shadowJar.flatMap { it.archiveFile }
-    val outputJar = layout.buildDirectory.file("libs/${project.name}-${project.version}-r8.jar")
+    val outputJar = layout.buildDirectory.file("libs/$appName-$version-r8.jar")
     val mappingFile = layout.buildDirectory.file("outputs/mapping/mapping.txt")
     val rulesFile = layout.projectDirectory.file("proguard-rules.pro")
-    val jdkHome = appJava.get().metadata.installationPath.asFile
+    val jdkHome = jdk.get().installationPath.asFile
 
     inputs.file(inputJar)
     inputs.file(rulesFile)
@@ -93,48 +128,39 @@ val r8Jar = tasks.register<JavaExec>("r8Jar") {
             "--pg-conf", rulesFile.asFile.absolutePath,
             "--pg-map-output", mappingFile.get().asFile.absolutePath,
             "--lib", jdkHome.absolutePath,
-            inputJar.get().asFile.absolutePath
+            inputJar.get().asFile.absolutePath,
         )
     }
 }
+//#endregion
 
+//#region Distribution tasks
 val packageInput = tasks.register<Sync>("prepareJpackageInput") {
     description = "Stages the application JAR and SWT native libraries for jpackage."
-
     inputs.property("jarName", jarName)
 
-    val minifiedJar = r8Jar.flatMap { it ->
-        it.outputs.files.elements.map {
-            files -> files.first {
-                it.asFile.extension == "jar"
-            }
-        }
+    from(r8Jar) {
+        include("*.jar")
+        rename { jarName }
     }
-    val runtimeJars = configurations.runtimeClasspath
 
-    // Stage the R8-processed JAR for jpackage
-    from(minifiedJar) { rename { "$jarName.jar" } }
-    // Extract native .dll files from runtime dependencies (SWT jar) without duplicating them inside the JAR.
+    val runtimeJars = configurations.runtimeClasspath
     from({ runtimeJars.get().files.map(::zipTree) }) {
         include("*.dll")
         exclude("swt-awt-win32-*.dll")
     }
+
     into(layout.buildDirectory.dir("jpackage/input"))
 }
 
-abstract class CreateImage : Exec() {
-    @get:Inject
-    abstract val files: FileSystemOperations
-}
-
-val runtimeDir = layout.buildDirectory.dir("jpackage/runtime")
-val linkRuntime = tasks.register<CreateImage>("jlinkRuntime") {
+val linkRuntime = tasks.register<CleanExec>("jlinkRuntime") {
     group = "distribution"
     description = "Links the Windows runtime independently of application code."
-    val jdk = appJava.get().metadata
+
+    val javaHome = jdk.get().installationPath
     val runtime = runtimeDir.get().asFile
     val options = listOf(
-        "--add-modules", "java.base,java.logging",
+        "--add-modules", runtimeModules.joinToString(","),
         "--strip-native-commands",
         "--strip-debug",
         "--no-man-pages",
@@ -143,72 +169,56 @@ val linkRuntime = tasks.register<CreateImage>("jlinkRuntime") {
         "--exclude-files=glob:**/jvm.lib",
     )
 
-    inputs.property("jdk", jdk.javaRuntimeVersion)
+    inputs.property("jdk", jdk.get().javaRuntimeVersion)
     inputs.property("options", options)
-    inputs.file(jdk.installationPath.file("jmods/java.base.jmod"))
-    inputs.file(jdk.installationPath.file("jmods/java.logging.jmod"))
+    runtimeModules.forEach { inputs.file(javaHome.file("jmods/$it.jmod")) }
     outputs.dir(runtimeDir)
 
-    executable(jdk.installationPath.file("bin/jlink.exe"))
+    executable(javaHome.file("bin/jlink.exe"))
     args(options)
     args("--output", runtime)
-    doFirst { files.delete { delete(runtime) } }
+    doFirst { fileSystem.delete { delete(runtime) } }
 }
 
-val appName = project.name
-val distributionsDir = layout.buildDirectory.dir("distributions")
-val imageDir = distributionsDir.map { it.dir(appName) }
-val packageImage = tasks.register<CreateImage>("jpackage") {
+val packageImage = tasks.register<CleanExec>("jpackage") {
     group = "distribution"
     description = "Creates a Windows x64 application image with a bundled runtime."
 
-    val jdk = appJava.get().metadata
     val input = packageInput.map { it.destinationDir }
     val icon = layout.projectDirectory.file("src/main/resources/icons/relay.ico")
+    val image = imageDir.get().asFile
 
     inputs.file(icon)
     inputs.dir(input)
     inputs.files(linkRuntime)
-    inputs.property("jdk", jdk.javaRuntimeVersion)
-    inputs.property("appVersion", project.version.toString())
+    inputs.property("jdk", jdk.get().javaRuntimeVersion)
+    inputs.property("appVersion", version.toString())
     outputs.dir(imageDir)
 
-    val image = imageDir.get().asFile
-    executable(jdk.installationPath.file("bin/jpackage.exe"))
+    executable(jdk.get().installationPath.file("bin/jpackage.exe"))
     args(
         "--type", "app-image",
         "--name", appName,
-        "--app-version", project.version,
+        "--app-version", version,
         "--vendor", "Caprine Logic",
         "--icon", icon.asFile,
         "--input", input.get(),
+        "--main-jar", jarName,
         "--dest", image.parentFile,
         "--runtime-image", runtimeDir.get().asFile,
         "--java-options", nativeAccess,
         "--java-options", $$"-Dswt.library.path=$APPDIR",
     )
-    doFirst {
-        val mainJar = input.get().listFiles { f -> f.extension == "jar" }!!.single().name
-        args("--main-jar", mainJar)
-        files.delete { delete(image) }
-    }
+    doFirst { fileSystem.delete { delete(image) } }
 }
 
 val distZip = tasks.register<Zip>("distZip") {
-    description = "Archives the Windows application and its bundled runtime."
     group = "distribution"
+    description = "Archives the Windows application and its bundled runtime."
     dependsOn(packageImage)
     from(imageDir) { into(appName) }
     archiveClassifier.set("windows-x64")
     destinationDirectory.set(distributionsDir)
-}
-
-tasks.register<JavaExec>("run") {
-    group = "application"
-    description = "Runs the application locally with native access enabled."
-    classpath = sourceSets.main.get().runtimeClasspath
-    mainClass.set(entryPoint)
-    jvmArgs(nativeAccess)
 }
 
 tasks.assemble { dependsOn(distZip) }
