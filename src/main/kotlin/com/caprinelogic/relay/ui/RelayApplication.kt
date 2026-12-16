@@ -1,6 +1,7 @@
 package com.caprinelogic.relay.ui
 
-import com.caprinelogic.relay.*
+import com.caprinelogic.relay.APP_NAME
+import com.caprinelogic.relay.extensions.*
 import com.caprinelogic.relay.lib.*
 import org.eclipse.swt.SWT
 import org.eclipse.swt.graphics.*
@@ -83,6 +84,8 @@ class RelayApplication {
             if (!(hasTray && savedSettings.startMinimized)) {
                 shell.open()
             }
+
+            shell.setCenterLocation(display)
 
             while (!shell.isDisposed) {
                 if (!display.readAndDispatch()) {

@@ -80,7 +80,8 @@ object ClipboardUrlRewriter {
 
             val resolvedHost = when (target) {
                 is HostTarget.Fixed -> normalizeHost(target.host)
-                is HostTarget.RandomFrom -> target.hosts.takeIf { it.isNotEmpty() }?.random(random)?.let(::normalizeHost)
+                is HostTarget.RandomFrom -> target.hosts.takeIf { it.isNotEmpty() }?.random(random)
+                    ?.let(::normalizeHost)
             } ?: return@replace rawUrl
 
             val rawPath = uri.rawPath.orEmpty()
