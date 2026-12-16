@@ -16,6 +16,8 @@ object CustomHostsStore {
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
+        allowComments = true
+        allowTrailingComma = true
     }
 
     val filePath: Path by lazy {

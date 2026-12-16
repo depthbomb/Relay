@@ -15,7 +15,6 @@ data class Settings(
 
 object SettingsStore {
     private val json = Json {
-        prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
