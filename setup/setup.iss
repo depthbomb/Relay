@@ -4,7 +4,7 @@
 #include "scripts/InnoWOF.iss"
 
 #define MyAppName "Relay"
-#define MyAppVersion "0.1.0.0"
+#define MyAppVersion "0.2.0.0"
 #define MyAppPublisher "Caprine Logic"
 #define MyAppExeName "Relay.exe"
 #define DoubleAmp(Value) StringChange(Value, "&", "&&")
