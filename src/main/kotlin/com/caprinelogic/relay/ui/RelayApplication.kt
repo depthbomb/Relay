@@ -8,8 +8,10 @@ import org.eclipse.swt.graphics.*
 import org.eclipse.swt.layout.GridData
 import org.eclipse.swt.layout.GridLayout
 import org.eclipse.swt.widgets.*
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
+
+private val Throwable.displayMessage: String
+    get() = message ?: javaClass.simpleName
 
 class RelayApplication {
     private val defaultXRewriteHosts = listOf(
@@ -42,12 +44,13 @@ class RelayApplication {
     private var trayIdleIcon: Image? = null
     private var trayListeningIcon: Image? = null
     private var hasTray: Boolean = false
+    private var loadError: String? = null
 
     private var listener: WindowsClipboardListener? = null
-    private val activeSettings = AtomicReference(Settings())
-    private var savedSettings = Settings()
     private var savedStartupEnabled = false
-    private var isLoadingUi = false
+
+    @Volatile
+    private var savedSettings = Settings()
 
     @Volatile
     private var lastWrittenClipboardText: String? = null
@@ -76,16 +79,22 @@ class RelayApplication {
 
             shell.minimumSize = Point(minWidth, shell.size.y)
             shell.setSize(minWidth, shell.size.y)
+            shell.setCenterLocation(display)
 
             if (savedSettings.autoStartListener) {
                 startListener()
             }
 
-            if (!(hasTray && savedSettings.startMinimized)) {
-                shell.open()
+            loadError?.let { error ->
+                val startFailed = savedSettings.autoStartListener && listener == null
+                setStatus(if (startFailed) "$error\n${statusLabel.text}" else error)
             }
 
-            shell.setCenterLocation(display)
+            if (hasTray && savedSettings.startMinimized) {
+                minimizeToTray()
+            } else {
+                shell.open()
+            }
 
             while (!shell.isDisposed) {
                 if (!display.readAndDispatch()) {
@@ -127,8 +136,8 @@ class RelayApplication {
             verticalSpacing = 6
         }
 
-        xCombo = createHostPicker("X / Twitter post URLs", xRewriteHosts)
-        instagramCombo = createHostPicker("Instagram post URLs", instagramRewriteHosts)
+        xCombo = createHostPicker("X / Twitter post URLs")
+        instagramCombo = createHostPicker("Instagram post URLs")
 
         val optionsGroup = Group(shell, SWT.NONE).apply {
             text = "Options"
@@ -177,7 +186,6 @@ class RelayApplication {
         }
 
         listenerButton = createButton(actions, listOf(START_LISTENER_LABEL, STOP_LISTENER_LABEL))
-        listenerButton.text = START_LISTENER_LABEL
         listenerButton.onClick { toggleListener() }
 
         statusLabel = Label(shell, SWT.WRAP).apply {
@@ -190,17 +198,17 @@ class RelayApplication {
         shell.onClose { event ->
             if (hasTray) {
                 event.doit = false
-                hideWindow()
+                minimizeToTray()
             }
         }
         shell.onIconify {
             if (hasTray) {
-                hideWindow()
+                minimizeToTray()
             }
         }
     }
 
-    private fun createHostPicker(labelText: String, hosts: List<String>): Combo {
+    private fun createHostPicker(labelText: String): Combo {
         val group = Group(shell, SWT.NONE).apply {
             text = labelText
             layout = GridLayout(1, false).apply {
@@ -212,7 +220,6 @@ class RelayApplication {
         }
 
         return Combo(group, SWT.DROP_DOWN or SWT.READ_ONLY).apply {
-            setItems(*comboItems(hosts))
             layoutData = GridData(SWT.FILL, SWT.CENTER, true, false)
             onSelection { refreshStatus() }
         }
@@ -238,15 +245,13 @@ class RelayApplication {
     }
 
     private fun loadSelections() {
-        isLoadingUi = true
-
         var customHostsError: String? = null
         var settingsError: String? = null
         val customHosts = try {
             CustomHostsStore.load()
         } catch (error: Exception) {
             AppLogger.error("Could not load custom hosts", error)
-            customHostsError = "Could not load custom hosts: ${error.message ?: error.javaClass.simpleName}"
+            customHostsError = "Could not load custom hosts: ${error.displayMessage}"
             null
         }
 
@@ -255,54 +260,39 @@ class RelayApplication {
         } catch (error: Exception) {
             AppLogger.error("Could not load settings", error)
             savedSettings = Settings()
-            settingsError = "Could not load settings: ${error.message ?: error.javaClass.simpleName}"
+            settingsError = "Could not load settings: ${error.displayMessage}"
         }
 
-        try {
-            val fallbackX = customHosts?.x ?: listOfNotNull(
-                savedSettings.xHost?.takeUnless { it.equals(ClipboardUrlRewriter.RANDOM_HOST, ignoreCase = true) },
-            )
-            val fallbackInstagram = customHosts?.instagram ?: listOfNotNull(
-                savedSettings.instagramHost?.takeUnless {
-                    it.equals(
-                        ClipboardUrlRewriter.RANDOM_HOST,
-                        ignoreCase = true
-                    )
-                },
-            )
+        val fallbackX = customHosts?.x ?: fixedHost(savedSettings.xHost)
+        val fallbackInstagram = customHosts?.instagram ?: fixedHost(savedSettings.instagramHost)
 
-            xRewriteHosts = CustomHostsStore.mergeHosts(defaultXRewriteHosts, fallbackX)
-            instagramRewriteHosts = CustomHostsStore.mergeHosts(defaultInstagramRewriteHosts, fallbackInstagram)
-            xCombo.setItems(*comboItems(xRewriteHosts))
-            instagramCombo.setItems(*comboItems(instagramRewriteHosts))
+        xRewriteHosts = CustomHostsStore.mergeHosts(defaultXRewriteHosts, fallbackX)
+        instagramRewriteHosts = CustomHostsStore.mergeHosts(defaultInstagramRewriteHosts, fallbackInstagram)
+        xCombo.setItems(*comboItems(xRewriteHosts))
+        instagramCombo.setItems(*comboItems(instagramRewriteHosts))
 
-            applyHostSelection(xCombo, savedSettings.xHost)
-            applyHostSelection(instagramCombo, savedSettings.instagramHost)
+        applyHostSelection(xCombo, savedSettings.xHost)
+        applyHostSelection(instagramCombo, savedSettings.instagramHost)
 
-            autoStartCheck.selection = savedSettings.autoStartListener
-            startMinimizedCheck.selection = savedSettings.startMinimized
+        autoStartCheck.selection = savedSettings.autoStartListener
+        startMinimizedCheck.selection = savedSettings.startMinimized
 
-            if (customHosts != null && settingsError == null) {
-                val resolved = currentFormSettings()
-                if (resolved != savedSettings) {
-                    // Align runtime state with UI if a previously saved custom host was removed from custom-hosts.json.
-                    savedSettings = resolved
-                }
-            }
-        } finally {
-            savedStartupEnabled = runCatching { WindowsStartup.isEnabled() }
-                .onFailure { AppLogger.error("Could not read Windows startup setting", it) }
-                .getOrDefault(false)
-            windowsStartupCheck.selection = savedStartupEnabled
-            activeSettings.set(savedSettings)
-            isLoadingUi = false
+        if (customHosts != null && settingsError == null) {
+            // Align runtime state with UI if a previously saved custom host was removed from custom-hosts.json.
+            savedSettings = currentFormSettings()
         }
 
-        val statusError = settingsError ?: customHostsError
-        if (statusError != null) {
-            setStatus(statusError)
-        }
+        savedStartupEnabled = runCatching { WindowsStartup.isEnabled() }
+            .onFailure { AppLogger.error("Could not read Windows startup setting", it) }
+            .getOrDefault(false)
+        windowsStartupCheck.selection = savedStartupEnabled
+
+        loadError = settingsError ?: customHostsError
     }
+
+    private fun fixedHost(host: String?): List<String> = listOfNotNull(
+        host?.takeUnless { it.equals(ClipboardUrlRewriter.RANDOM_HOST, ignoreCase = true) },
+    )
 
     private fun applyHostSelection(combo: Combo, host: String?) {
         if (host == null) {
@@ -337,10 +327,6 @@ class RelayApplication {
     }
 
     private fun refreshStatus() {
-        if (isLoadingUi) {
-            return
-        }
-
         if (hasUnsavedChanges()) {
             val message = if (listener == null) {
                 "Unsaved changes - click Save to apply"
@@ -358,28 +344,17 @@ class RelayApplication {
         val nextSettings = currentFormSettings()
         try {
             SettingsStore.save(nextSettings)
+            savedSettings = nextSettings
 
             if (windowsStartupCheck.enabled && windowsStartupCheck.selection != savedStartupEnabled) {
                 WindowsStartup.setEnabled(windowsStartupCheck.selection)
                 savedStartupEnabled = windowsStartupCheck.selection
             }
 
-            savedSettings = nextSettings
-            activeSettings.set(nextSettings)
-
-            isLoadingUi = true
-
-            try {
-                applyHostSelection(xCombo, nextSettings.xHost)
-                applyHostSelection(instagramCombo, nextSettings.instagramHost)
-            } finally {
-                isLoadingUi = false
-            }
-
             setStatus("Settings saved")
         } catch (error: Exception) {
             AppLogger.error("Could not save settings", error)
-            setStatus("Could not save settings: ${error.message ?: error.javaClass.simpleName}")
+            setStatus("Could not save settings: ${error.displayMessage}")
         }
     }
 
@@ -390,6 +365,7 @@ class RelayApplication {
 
         val item = TrayItem(tray, SWT.NONE).apply {
             toolTipText = APP_NAME
+            visible = false
         }
         trayItem = item
 
@@ -442,7 +418,7 @@ class RelayApplication {
                     if (!display.isDisposed) {
                         display.asyncExec {
                             if (!shell.isDisposed) {
-                                setStatus("Clipboard error: ${error.message ?: error.javaClass.simpleName}")
+                                setStatus("Clipboard error: ${error.displayMessage}")
                             }
                         }
                     }
@@ -455,7 +431,7 @@ class RelayApplication {
 
                 lastWrittenClipboardText = null
 
-                (val xHost, val instagramHost) = activeSettings.get()
+                (val xHost, val instagramHost) = savedSettings
                 val rewritten = ClipboardUrlRewriter.rewrite(
                     text = text,
                     xTarget = ClipboardUrlRewriter.resolveTarget(xHost, xRewriteHosts),
@@ -478,7 +454,7 @@ class RelayApplication {
             refreshStatus()
         } catch (error: Exception) {
             AppLogger.error("Could not start listener", error)
-            setStatus("Could not start listener: ${error.message ?: error.javaClass.simpleName}")
+            setStatus("Could not start listener: ${error.displayMessage}")
         }
 
         updateTrayState()
@@ -527,7 +503,8 @@ class RelayApplication {
         }
     }
 
-    private fun hideWindow() {
+    private fun minimizeToTray() {
+        trayItem?.visible = true
         shell.visible = false
     }
 
@@ -536,6 +513,7 @@ class RelayApplication {
             return
         }
 
+        trayItem?.visible = false
         shell.visible = true
         shell.minimized = false
         shell.forceActive()
