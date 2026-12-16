@@ -38,6 +38,8 @@ class RelayApplication {
     private var trayItem: TrayItem? = null
     private var trayMenu: Menu? = null
     private var trayListenerItem: MenuItem? = null
+    private var trayIdleIcon: Image? = null
+    private var trayListeningIcon: Image? = null
     private var hasTray: Boolean = false
 
     private var listener: WindowsClipboardListener? = null
@@ -63,7 +65,7 @@ class RelayApplication {
 
         val windowIcon = createAppIcon()
         try {
-            hasTray = createTray(windowIcon)
+            hasTray = createTray()
 
             createWindow(windowIcon)
 
@@ -91,6 +93,8 @@ class RelayApplication {
             stopListener()
             trayMenu?.dispose()
             trayItem?.dispose()
+            trayIdleIcon?.dispose()
+            trayListeningIcon?.dispose()
             windowIcon.dispose()
             display.dispose()
             instanceGuard.close()
@@ -105,6 +109,10 @@ class RelayApplication {
         }
 
         return Image(display, provider)
+    }
+
+    private fun createTrayIcon(path: String): Image {
+        return resource(path).use { Image(display, it) }
     }
 
     private fun createWindow(windowIcon: Image) {
@@ -372,10 +380,12 @@ class RelayApplication {
         }
     }
 
-    private fun createTray(windowIcon: Image): Boolean {
+    private fun createTray(): Boolean {
         val tray: Tray = display.systemTray ?: return false
+        trayIdleIcon = createTrayIcon(TRAY_IDLE_ICON_PATH)
+        trayListeningIcon = createTrayIcon(TRAY_LISTENING_ICON_PATH)
+
         val item = TrayItem(tray, SWT.NONE).apply {
-            image = windowIcon
             toolTipText = APP_NAME
         }
         trayItem = item
@@ -388,7 +398,6 @@ class RelayApplication {
             onClick { showWindow() }
         }
         trayListenerItem = MenuItem(menu, SWT.PUSH).apply {
-            text = START_LISTENER_LABEL
             onClick { toggleListener() }
         }
         MenuItem(menu, SWT.SEPARATOR)
@@ -403,6 +412,9 @@ class RelayApplication {
         }
         item.onSelection { showWindow() }
         item.onDefaultSelection { showWindow() }
+
+        updateTrayState()
+
         return true
     }
 
@@ -413,8 +425,6 @@ class RelayApplication {
             stopListener()
             refreshStatus()
         }
-
-        updateTrayMenu()
     }
 
     private fun startListener() {
@@ -468,7 +478,7 @@ class RelayApplication {
             setStatus("Could not start listener: ${error.message ?: error.javaClass.simpleName}")
         }
 
-        updateTrayMenu()
+        updateTrayState()
     }
 
     private fun stopListener() {
@@ -478,13 +488,22 @@ class RelayApplication {
         if (::listenerButton.isInitialized && !listenerButton.isDisposed) {
             listenerButton.text = START_LISTENER_LABEL
         }
+
+        updateTrayState()
     }
 
-    private fun updateTrayMenu() {
-        trayListenerItem?.takeIf { !it.isDisposed }?.text = if (listener == null) {
-            START_LISTENER_LABEL
-        } else {
+    private fun updateTrayState() {
+        val isListening = listener != null
+        trayListenerItem?.takeIf { !it.isDisposed }?.text = if (isListening) {
             STOP_LISTENER_LABEL
+        } else {
+            START_LISTENER_LABEL
+        }
+
+        trayItem?.takeIf { !it.isDisposed }?.image = if (isListening) {
+            trayListeningIcon
+        } else {
+            trayIdleIcon
         }
     }
 
@@ -530,6 +549,8 @@ class RelayApplication {
         const val SAVE_LABEL = "Save"
         const val START_LISTENER_LABEL = "Start listener"
         const val STOP_LISTENER_LABEL = "Stop listener"
+        const val TRAY_IDLE_ICON_PATH = "/icons/tray-idle.ico"
+        const val TRAY_LISTENING_ICON_PATH = "/icons/tray-listening.ico"
         val ICON_SIZES = listOf(16, 20, 24, 32, 40, 48, 64, 128, 256)
     }
 }

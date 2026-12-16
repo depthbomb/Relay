@@ -37,6 +37,7 @@ object ClipboardUrlRewriter {
         if (parsed.userInfo != null || parsed.host.isNullOrBlank() || parsed.authority != authority) {
             return null
         }
+
         return authority
     }
 
@@ -45,6 +46,7 @@ object ClipboardUrlRewriter {
         if (normalized == RANDOM_HOST) {
             return availableHosts.takeIf { it.isNotEmpty() }?.let(HostTarget::RandomFrom)
         }
+
         return HostTarget.Fixed(normalized)
     }
 
@@ -78,8 +80,7 @@ object ClipboardUrlRewriter {
 
             val resolvedHost = when (target) {
                 is HostTarget.Fixed -> normalizeHost(target.host)
-                is HostTarget.RandomFrom -> target.hosts.takeIf { it.isNotEmpty() }?.random(random)
-                    ?.let(::normalizeHost)
+                is HostTarget.RandomFrom -> target.hosts.takeIf { it.isNotEmpty() }?.random(random)?.let(::normalizeHost)
             } ?: return@replace rawUrl
 
             val rawPath = uri.rawPath.orEmpty()

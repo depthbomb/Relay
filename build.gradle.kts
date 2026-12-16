@@ -39,8 +39,8 @@ val jarName = "app"
 
 //#region Tasks
 tasks.processResources {
-    // Individual .ico files are only needed at packaging time (relay.ico for jpackage/setup.iss); runtime uses PNGs.
-    exclude("icons/*.ico")
+    // App icon .ico files are only needed at packaging time (relay.ico for jpackage/setup.iss); runtime uses PNGs and tray-*.ico.
+    exclude("icons/relay*.ico")
 }
 
 tasks.shadowJar {
@@ -100,7 +100,7 @@ val packageInput = tasks.register<Sync>("prepareJpackageInput") {
 
     inputs.property("jarName", jarName)
 
-    val minifiedJar = r8Jar.flatMap {
+    val minifiedJar = r8Jar.flatMap { it ->
         it.outputs.files.elements.map {
             files -> files.first {
                 it.asFile.extension == "jar"
