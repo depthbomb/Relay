@@ -1,11 +1,12 @@
 plugins {
+    alias(libs.plugins.versions)
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.shadow)
 }
 
 group = "com.caprinelogic"
-version = "0.2.1"
+version = "0.2.2"
 
 //#region Dependencies
 repositories {

@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter
 
 object AppLogger {
     private const val MAX_LOG_BYTES = 256L * 1024L
+
     private val lock = Any()
     private val timestampFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneOffset.UTC)
     private val logPath by lazy { AppPaths.dataDirectory.resolve("relay.log") }

@@ -72,10 +72,7 @@ object WindowsClipboard {
         }
     }
 
-    fun listen(
-        onError: (Throwable) -> Unit = {},
-        onTextChanged: (String?) -> Unit,
-    ): WindowsClipboardListener {
+    fun listen(onError: (Throwable) -> Unit = {}, onTextChanged: (String?) -> Unit): WindowsClipboardListener {
         return WindowsClipboardListener.start(onTextChanged, onError)
     }
 

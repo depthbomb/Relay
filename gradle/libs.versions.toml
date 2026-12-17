@@ -1,11 +1,12 @@
 [versions]
 kotlin = "2.5.0"
 swt = "3.136.0"
-jface = "3.39.100"
+jface = "3.41.0"
 jna = "5.19.1"
 shadow = "9.6.1"
 serialization = "1.13.0"
-r8 = "9.5.33"
+r8 = "9.6.3"
+versions = "0.67.0"
 
 [libraries]
 eclipse-swt-win-x64 = { group = "org.eclipse.platform", name = "org.eclipse.swt.win32.win32.x86_64", version.ref = "swt" }
@@ -16,6 +17,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 r8 = { group = "com.android.tools", name = "r8", version.ref = "r8" }
 
 [plugins]
+versions = { id = "io.github.ben-manes.versions", version.ref = "versions" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

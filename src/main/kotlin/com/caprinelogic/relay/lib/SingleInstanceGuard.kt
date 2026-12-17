@@ -24,6 +24,7 @@ class SingleInstanceGuard private constructor(
                 if (closed.get() || result != WinBase.WAIT_OBJECT_0) {
                     break
                 }
+
                 onSecondInstance()
             }
         }, "relay-single-instance-wake").apply {
@@ -43,6 +44,7 @@ class SingleInstanceGuard private constructor(
             watcherThread?.join(1_000)
             kernel32.CloseHandle(wakeEvent)
         }
+
         kernel32.CloseHandle(mutex)
     }
 
@@ -55,6 +57,7 @@ class SingleInstanceGuard private constructor(
          */
         fun tryAcquire(onSecondInstance: () -> Unit): SingleInstanceGuard? {
             WindowsClipboard.requireWindows()
+
             val kernel32 = Kernel32.INSTANCE
             val mutex = kernel32.CreateMutex(null, false, APP_MUTEX_NAME) ?: return null
 

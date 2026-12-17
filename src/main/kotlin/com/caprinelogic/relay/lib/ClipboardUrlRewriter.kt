@@ -50,12 +50,7 @@ object ClipboardUrlRewriter {
         return HostTarget.Fixed(normalized)
     }
 
-    fun rewrite(
-        text: String?,
-        xTarget: HostTarget?,
-        instagramTarget: HostTarget?,
-        random: Random = Random,
-    ): String? {
+    fun rewrite(text: String?, xTarget: HostTarget?, instagramTarget: HostTarget?, random: Random = Random): String? {
         if (text == null || (xTarget == null && instagramTarget == null)) {
             return text
         }

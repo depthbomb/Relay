@@ -130,11 +130,13 @@ class WindowsClipboardListener private constructor(
                 if (result == 0) {
                     break
                 }
+
                 if (result < 0) {
                     throw IllegalStateException(
                         "GetMessage failed (Win32 error ${Kernel32.INSTANCE.GetLastError()})"
                     )
                 }
+
                 user32.TranslateMessage(message)
                 user32.DispatchMessage(message)
             }
@@ -146,6 +148,7 @@ class WindowsClipboardListener private constructor(
                 if (listenerRegistered) {
                     User32Ex.INSTANCE.RemoveClipboardFormatListener(window)
                 }
+
                 User32Ex.INSTANCE.DestroyWindow(window)
             }
 

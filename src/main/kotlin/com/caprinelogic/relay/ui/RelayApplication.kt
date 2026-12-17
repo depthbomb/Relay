@@ -551,7 +551,9 @@ class RelayApplication {
         )
 
         showWindow()
+
         isErrorDialogOpen = true
+
         try {
             ErrorDialog.openError(shell, "$APP_NAME error", null, status)
         } finally {
