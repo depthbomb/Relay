@@ -199,7 +199,7 @@ val packageImage = tasks.register<CleanExec>("jpackage") {
         "--app-version", version,
         "--vendor", "Caprine Logic",
         "--copyright", "Copyright (c) 2026 Caprine Logic",
-        "--description", "Rewrites X/Twitter and Instagram URLs to Discord-friendly embed links from the system tray.",
+        "--description", "Converts X/Twitter and Instagram URLs into Discord-friendly embeds.",
         "--icon", icon.asFile,
         "--input", input.get(),
         "--main-jar", jarName,
