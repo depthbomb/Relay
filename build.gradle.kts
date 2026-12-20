@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.versions)
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.preprocessors)
     alias(libs.plugins.shadow)
 }
 
@@ -37,6 +38,10 @@ kotlin {
         languageVersion.set(JavaLanguageVersion.of(25))
         vendor.set(JvmVendorSpec.AMAZON)
     }
+}
+
+kotlinDefinitions {
+    define("APP_VERSION", version)
 }
 
 val appName = project.name

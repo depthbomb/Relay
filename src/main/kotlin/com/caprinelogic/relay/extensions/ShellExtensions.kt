@@ -3,6 +3,8 @@ package com.caprinelogic.relay.extensions
 import org.eclipse.swt.SWT
 import org.eclipse.swt.widgets.*
 
+fun Shell.popupMenu(init: Menu.() -> Unit) = Menu(this, SWT.POP_UP).apply(init)
+
 fun Shell.onClose(listener: Listener) {
     addListener(SWT.Close, listener)
 }

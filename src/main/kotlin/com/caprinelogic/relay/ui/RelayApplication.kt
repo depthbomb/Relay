@@ -61,12 +61,14 @@ class RelayApplication {
 
         val instanceGuard = SingleInstanceGuard.tryAcquire {
             if (::display.isInitialized && !display.isDisposed) {
-                display.asyncExec { showWindow() }
+                display.asyncExec {
+                    showWindow()
+                }
             }
         } ?: return
 
         display = Display()
-        shell = Shell(display, SWT.TITLE or SWT.CLOSE or SWT.MIN)
+        shell = Shell(display, SWT.CLOSE)
 
         val windowIcon = createAppIcon()
         try {
@@ -369,38 +371,25 @@ class RelayApplication {
     }
 
     private fun createTray(): Boolean {
-        val tray: Tray = display.systemTray ?: return false
+        val tray = display.systemTray ?: return false
+
         trayIdleIcon = createTrayIcon(TRAY_IDLE_ICON_PATH)
         trayListeningIcon = createTrayIcon(TRAY_LISTENING_ICON_PATH)
 
-        val item = TrayItem(tray, SWT.NONE).apply {
-            toolTipText = APP_NAME
-            visible = false
+        val menu = shell.popupMenu {
+            item("&Show window", ::showWindow)
+            trayListenerItem = item(action = ::toggleListener)
+            separator()
+            item("&Quit", shell::dispose)
         }
-        trayItem = item
-
-        val menu = Menu(shell, SWT.POP_UP)
         trayMenu = menu
 
-        MenuItem(menu, SWT.PUSH).apply {
-            text = "Show window"
-            onClick { showWindow() }
+        trayItem = tray.item {
+            toolTipText = APP_NAME
+            visible = false
+            onMenuDetect { menu.popUpAtCursor() }
+            onActivate(::showWindow)
         }
-        trayListenerItem = MenuItem(menu, SWT.PUSH).apply {
-            onClick { toggleListener() }
-        }
-        MenuItem(menu, SWT.SEPARATOR)
-        MenuItem(menu, SWT.PUSH).apply {
-            text = "Quit"
-            onClick { shell.dispose() }
-        }
-
-        item.onMenuDetect {
-            menu.setLocation(display.cursorLocation)
-            menu.isVisible = true
-        }
-        item.onSelection { showWindow() }
-        item.onDefaultSelection { showWindow() }
 
         updateTrayState()
 
@@ -572,9 +561,12 @@ class RelayApplication {
         const val SAVE_LABEL = "Save"
         const val START_LISTENER_LABEL = "Start listener"
         const val STOP_LISTENER_LABEL = "Stop listener"
-        const val CUSTOM_HOSTS_LOAD_ERROR_MESSAGE = "Could not load custom hosts. Please delete the file and restart Relay."
-        const val SETTINGS_LOAD_ERROR_MESSAGE = "Could not load settings. Please delete the settings file and restart Relay."
-        const val WINDOWS_STARTUP_READ_ERROR_MESSAGE = "Could not read Windows startup setting. Reinstall Relay if the problem persists."
+        const val CUSTOM_HOSTS_LOAD_ERROR_MESSAGE =
+            "Could not load custom hosts. Please delete the file and restart Relay."
+        const val SETTINGS_LOAD_ERROR_MESSAGE =
+            "Could not load settings. Please delete the settings file and restart Relay."
+        const val WINDOWS_STARTUP_READ_ERROR_MESSAGE =
+            "Could not read Windows startup setting. Reinstall Relay if the problem persists."
         const val TRAY_IDLE_ICON_PATH = "/icons/tray-idle.ico"
         const val TRAY_LISTENING_ICON_PATH = "/icons/tray-listening.ico"
         val ICON_SIZES = listOf(16, 20, 24, 32, 40, 48, 64, 128, 256)

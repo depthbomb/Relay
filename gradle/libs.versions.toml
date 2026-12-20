@@ -5,6 +5,7 @@ jface = "3.41.0"
 jna = "5.19.1"
 shadow = "9.6.1"
 serialization = "1.13.0"
+preprocessors = "0.3.0"
 r8 = "9.6.3"
 versions = "0.67.0"
 
@@ -20,4 +21,5 @@ r8 = { group = "com.android.tools", name = "r8", version.ref = "r8" }
 versions = { id = "io.github.ben-manes.versions", version.ref = "versions" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+preprocessors = { id = "io.github.depthbomb.kotlin-preprocessors", version.ref = "preprocessors" }
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
