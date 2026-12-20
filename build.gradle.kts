@@ -1,3 +1,7 @@
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+
 plugins {
     alias(libs.plugins.versions)
     alias(libs.plugins.kotlin.jvm)
@@ -6,8 +10,12 @@ plugins {
     alias(libs.plugins.shadow)
 }
 
-group = "com.caprinelogic"
-version = "0.2.2"
+group = "com.caprinelogic.relay"
+version = "0.3.0"
+
+val appOrganization = "Caprine Logic"
+val appCopyright = "© ${LocalDate.now().year} $appOrganization"
+val appDescription = "Converts X/Twitter and Instagram URLs into Discord-friendly embeds."
 
 //#region Dependencies
 repositories {
@@ -41,7 +49,28 @@ kotlin {
 }
 
 kotlinDefinitions {
+    definitionsPackage.set("com.caprinelogic.relay.generated")
+
     define("APP_VERSION", version)
+    define("APP_DESCRIPTION", appDescription)
+    define("APP_ORG", appOrganization)
+    define("APP_COPYRIGHT", appCopyright)
+    define("APP_REPO_URL", "https://github.com/depthbomb/Relay")
+    define("APP_COMMIT_URL") {
+        "https://github.com/depthbomb/Relay/commit/${getCommitHash()}"
+    }
+    define("APP_GIT_HASH") {
+        getCommitHash()
+    }
+    define("APP_BUILD_DATE") {
+        OffsetDateTime.now().format(DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss xxx"))
+    }
+    define("APP_JDK_VENDOR") {
+        jdk.get().vendor
+    }
+    define("APP_JDK_VERSION") {
+        jdk.get().javaRuntimeVersion
+    }
 }
 
 val appName = project.name
@@ -202,9 +231,9 @@ val packageImage = tasks.register<CleanExec>("jpackage") {
         "--type", "app-image",
         "--name", appName,
         "--app-version", version,
-        "--vendor", "Caprine Logic",
-        "--copyright", "Copyright (c) 2026 Caprine Logic",
-        "--description", "Converts X/Twitter and Instagram URLs into Discord-friendly embeds.",
+        "--vendor", appOrganization,
+        "--copyright", appCopyright,
+        "--description", appDescription,
         "--icon", icon.asFile,
         "--input", input.get(),
         "--main-jar", jarName,
@@ -226,4 +255,12 @@ val distZip = tasks.register<Zip>("distZip") {
 }
 
 tasks.assemble { dependsOn(distZip) }
+//#endregion
+
+//#region Helpers
+fun getCommitHash(): String {
+    return providers.exec {
+        commandLine("git", "rev-parse", "--verify", "HEAD")
+    }.standardOutput.asText.get().trim()
+}
 //#endregion

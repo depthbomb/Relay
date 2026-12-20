@@ -1,6 +1,7 @@
 package com.caprinelogic.relay.ui
 
 import com.caprinelogic.relay.APP_NAME
+import com.caprinelogic.relay.Helpers
 import com.caprinelogic.relay.extensions.*
 import com.caprinelogic.relay.lib.*
 import org.eclipse.core.runtime.*
@@ -119,14 +120,14 @@ class RelayApplication {
         val provider = ImageDataProvider { zoom ->
             val targetSize = (16 * zoom) / 100
             val size = ICON_SIZES.firstOrNull { it >= targetSize } ?: ICON_SIZES.last()
-            resource("/icons/relay_${size}x${size}.png").use { ImageData(it) }
+            Helpers.resource("/icons/relay_${size}x${size}.png").use { ImageData(it) }
         }
 
         return Image(display, provider)
     }
 
     private fun createTrayIcon(path: String): Image {
-        return resource(path).use { Image(display, it) }
+        return Helpers.resource(path).use { Image(display, it) }
     }
 
     private fun createWindow(windowIcon: Image) {
@@ -380,6 +381,10 @@ class RelayApplication {
             item("&Show window", ::showWindow)
             trayListenerItem = item(action = ::toggleListener)
             separator()
+            item("&About") {
+                AboutWindow.show(display)
+            }
+            separator()
             item("&Quit", shell::dispose)
         }
         trayMenu = menu
@@ -548,10 +553,6 @@ class RelayApplication {
         } finally {
             isErrorDialogOpen = false
         }
-    }
-
-    private fun resource(path: String) = requireNotNull(javaClass.getResourceAsStream(path)) {
-        "Missing app resource: $path"
     }
 
     private companion object {
