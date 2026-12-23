@@ -37,6 +37,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
 
     r8(libs.r8)
+
+    testImplementation(kotlin("test"))
 }
 //#endregion
 
@@ -102,6 +104,10 @@ tasks.register<JavaExec>("run") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass.set(entryPoint)
     jvmArgs(nativeAccess)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 //#endregion
 

@@ -11,7 +11,7 @@ sealed interface HostTarget {
 object ClipboardUrlRewriter {
     const val RANDOM_HOST = "Random"
 
-    private val urlPattern = Regex("https?://[^\\s<>\"']+", RegexOption.IGNORE_CASE)
+    private val urlPattern = Regex("https?://[^\\s\\p{Z}<>\"']+", RegexOption.IGNORE_CASE)
     private val xHosts = setOf("x.com", "mobile.x.com", "twitter.com", "mobile.twitter.com")
     private val xPostPathPattern = Regex("^/(?:[^/]+/status|i/web/status)/\\d+(?:/.*)?$", RegexOption.IGNORE_CASE)
     private val instagramPostPathPattern = Regex("^/(?:[A-Za-z0-9._]+/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+/?$")
@@ -88,35 +88,43 @@ object ClipboardUrlRewriter {
     }
 
     private fun splitTrailingDelimiter(rawUrl: String): Pair<String, String> {
+        var parenthesisBalance = 0
+        var squareBracketBalance = 0
+        var curlyBraceBalance = 0
+
+        for (character in rawUrl) {
+            when (character) {
+                '(' -> parenthesisBalance++
+                ')' -> parenthesisBalance--
+                '[' -> squareBracketBalance++
+                ']' -> squareBracketBalance--
+                '{' -> curlyBraceBalance++
+                '}' -> curlyBraceBalance--
+            }
+        }
+
         var end = rawUrl.length
         while (end > 0) {
             val last = rawUrl[end - 1]
             val shouldStrip = when (last) {
                 in trailingPunctuation -> true
-                ')' -> hasExcessClosing(rawUrl, end, '(', ')')
-                ']' -> hasExcessClosing(rawUrl, end, '[', ']')
-                '}' -> hasExcessClosing(rawUrl, end, '{', '}')
+                ')' -> parenthesisBalance < 0
+                ']' -> squareBracketBalance < 0
+                '}' -> curlyBraceBalance < 0
                 else -> false
             }
             if (!shouldStrip) {
                 break
             }
 
+            when (last) {
+                ')' -> parenthesisBalance++
+                ']' -> squareBracketBalance++
+                '}' -> curlyBraceBalance++
+            }
             end--
         }
 
         return rawUrl.substring(0, end) to rawUrl.substring(end)
-    }
-
-    private fun hasExcessClosing(text: String, end: Int, open: Char, close: Char): Boolean {
-        var balance = 0
-        for (i in 0 until end) {
-            when (text[i]) {
-                open -> balance++
-                close -> balance--
-            }
-        }
-
-        return balance < 0
     }
 }
