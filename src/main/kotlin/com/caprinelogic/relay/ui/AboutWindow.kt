@@ -11,10 +11,17 @@ import org.eclipse.swt.program.Program
 import org.eclipse.swt.widgets.*
 
 class AboutWindow(display: Display) {
+    private val windowIcon by lazy { getIconFromResources(display, 32) }
+    private val appIcon by lazy { getIconFromResources(display, 48) }
+
     private val shell by lazy {
         Shell(display, SWT.DIALOG_TRIM).apply {
             text = "About Relay"
-            image = getIconFromResources(display, 32)
+            image = windowIcon
+            addDisposeListener {
+                windowIcon.dispose()
+                appIcon.dispose()
+            }
             layout = GridLayout(2, false).apply {
                 marginWidth = 20
                 marginHeight = 20
@@ -26,7 +33,7 @@ class AboutWindow(display: Display) {
 
     init {
         Label(shell, SWT.NONE).apply {
-            image = getIconFromResources(display, 48)
+            image = appIcon
             layoutData = GridData(SWT.CENTER, SWT.TOP, false, false)
         }
 
