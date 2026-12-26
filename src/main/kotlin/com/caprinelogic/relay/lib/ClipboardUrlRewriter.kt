@@ -23,6 +23,7 @@ object ClipboardUrlRewriter {
         if (trimmed.equals("Disabled", ignoreCase = true)) {
             return null
         }
+
         if (trimmed.equals(RANDOM_HOST, ignoreCase = true)) {
             return RANDOM_HOST
         }
@@ -66,7 +67,6 @@ object ClipboardUrlRewriter {
             val scheme = uri.scheme?.lowercase() ?: return@replace rawUrl
             val host = uri.host?.lowercase()?.removePrefix("www.") ?: return@replace rawUrl
             val path = uri.path.orEmpty()
-
             val target = when (host) {
                 in xHosts if xPostPathPattern.matches(path) -> xTarget
                 "instagram.com" if instagramPostPathPattern.matches(path) -> instagramTarget

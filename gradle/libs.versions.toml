@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.5.0"
+kotlin = "2.5.20-Beta1"
 swt = "3.136.0"
 jface = "3.41.0"
 jna = "5.19.1"
